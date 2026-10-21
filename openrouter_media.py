@@ -277,7 +277,8 @@ def pdf_local_content(path, max_pages=10):
     return parts + [{"type": "text", "text": note}]
 
 
-def build_payload(path, prompt, model=DEFAULT_MODEL, pdf_engine=None):
+def build_payload(path, prompt, model=DEFAULT_MODEL, pdf_engine=None,
+                  max_tokens=None):
     """Build the OpenRouter chat-completions request payload.
 
     Args:
@@ -299,6 +300,8 @@ def build_payload(path, prompt, model=DEFAULT_MODEL, pdf_engine=None):
             ]
         }]
     }
+    if max_tokens:
+        payload["max_tokens"] = int(max_tokens)
     if pdf_engine:
         payload["plugins"] = [{"id": "file-parser",
                                "pdf": {"engine": pdf_engine}}]
@@ -306,7 +309,8 @@ def build_payload(path, prompt, model=DEFAULT_MODEL, pdf_engine=None):
 
 
 def analyze(path, prompt, model=DEFAULT_MODEL, key=None, timeout=300,
-            raw=False, start=None, end=None, pdf_engine=None):
+            raw=False, start=None, end=None, pdf_engine=None,
+            max_tokens=None):
     """Send a media file + prompt to OpenRouter and return the analysis.
 
     Args:
@@ -343,7 +347,8 @@ def analyze(path, prompt, model=DEFAULT_MODEL, key=None, timeout=300,
             }
         else:
             payload = build_payload(trimmed, prompt, model,
-                                    pdf_engine=pdf_engine)
+                                    pdf_engine=pdf_engine,
+                                    max_tokens=max_tokens)
         req = urllib.request.Request(
             API_URL,
             data=json.dumps(payload).encode(),
@@ -642,7 +647,7 @@ def mcp_run():
     @mcp.tool()
     def analyze_media(path: str, prompt: str, model: str = DEFAULT_MODEL,
                       start: str = "", end: str = "",
-                      pdf_engine: str = "") -> str:
+                      pdf_engine: str = "", max_tokens: int = 0) -> str:
         """Analyze a video/audio/PDF/image file via OpenRouter.
 
         Args:
@@ -665,6 +670,8 @@ def mcp_run():
             kwargs['end'] = end
         if pdf_engine:
             kwargs['pdf_engine'] = pdf_engine
+        if max_tokens:
+            kwargs['max_tokens'] = max_tokens
         return analyze(path, prompt, model=model, **kwargs)
 
     @mcp.tool()
@@ -708,6 +715,10 @@ def main(argv=None):
                          '(e.g. 30, 01:10, 00:01:10).')
     ap.add_argument('--end', default=None,
                     help='Trim end time (same format as --start).')
+    ap.add_argument('--max-tokens', type=int, default=None,
+                    help='Cap output tokens (e.g. 4000). Models with a '
+                         'large default (65k) reserve full credit and can '
+                         'fail with HTTP 402 on low balances.')
     ap.add_argument('--pdf-engine', default=None, choices=PDF_ENGINES,
                     help="PDF parsing engine (OpenRouter file-parser "
                          "plugin). 'mistral-ocr' reads scanned/image-only "
@@ -775,6 +786,7 @@ def main(argv=None):
     else:
         try:
             print(analyze(args.file, args.prompt, args.model,
+                  max_tokens=args.max_tokens,
                           key=args.key,
                           start=args.start, end=args.end,
                           pdf_engine=args.pdf_engine))
